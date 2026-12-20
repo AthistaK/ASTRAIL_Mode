@@ -102,6 +102,79 @@ class Settings:
     RAILWAY_API_KEY: str = os.environ.get("FOG_MODE_RAILWAY_API_KEY", "")
     RAILWAY_API_BASE_URL: str = os.environ.get("FOG_MODE_RAILWAY_API_BASE_URL", "")
 
+    # AWS Infrastructure Configuration (optional; local SQLite remains default)
+    AWS_ENABLED: bool = _env_bool("AWS_ENABLED", default=False)
+    AWS_REGION: str = os.environ.get("AWS_REGION", "ap-south-1").strip() or "ap-south-1"
+    AWS_ACCESS_KEY_ID: str = os.environ.get("AWS_ACCESS_KEY_ID", "").strip()
+    AWS_SECRET_ACCESS_KEY: str = os.environ.get("AWS_SECRET_ACCESS_KEY", "").strip()
+    AWS_SESSION_TOKEN: str = os.environ.get("AWS_SESSION_TOKEN", "").strip()
+
+    DYNAMODB_TABLE_JOURNEYS: str = (
+        os.environ.get("DYNAMODB_TABLE_JOURNEYS", "FogJourneys").strip() or "FogJourneys"
+    )
+    DYNAMODB_TABLE_TRAIN_UPDATES: str = (
+        os.environ.get("DYNAMODB_TABLE_TRAIN_UPDATES", "FogTrainUpdates").strip()
+        or "FogTrainUpdates"
+    )
+    DYNAMODB_TABLE_RISK_ASSESSMENTS: str = (
+        os.environ.get("DYNAMODB_TABLE_RISK_ASSESSMENTS", "FogRiskAssessments").strip()
+        or "FogRiskAssessments"
+    )
+    DYNAMODB_TABLE_ALERT_RECORDS: str = (
+        os.environ.get("DYNAMODB_TABLE_ALERT_RECORDS", "FogAlertRecords").strip()
+        or "FogAlertRecords"
+    )
+
+    SNS_TOPIC_NAME: str = (
+        os.environ.get("SNS_TOPIC_NAME", "fog-mode-alerts").strip() or "fog-mode-alerts"
+    )
+    SNS_TOPIC_ARN: str = (
+        os.environ.get("SNS_TOPIC_ARN") or os.environ.get("FOG_SNS_TOPIC_ARN", "")
+    ).strip()
+    SNS_EMAIL_ENABLED: bool = _env_bool("SNS_EMAIL_ENABLED", default=True)
+    SNS_SMS_ENABLED: bool = _env_bool("SNS_SMS_ENABLED", default=False)
+    SNS_PUBLISH_MAX_RETRIES: int = int(os.environ.get("SNS_PUBLISH_MAX_RETRIES", "2"))
+
+    # Background Journey Monitoring Worker Configuration (Phase 3)
+    MONITOR_ENABLED: bool = _env_bool("MONITOR_ENABLED", default=True)
+    MONITOR_POLL_INTERVAL_SEC: int = int(os.environ.get("MONITOR_POLL_INTERVAL_SEC", "15"))
+    MONITOR_LOCK_TTL_SEC: int = int(os.environ.get("MONITOR_LOCK_TTL_SEC", "60"))
+    MONITOR_INTERVAL_LOW_SEC: int = int(os.environ.get("MONITOR_INTERVAL_LOW_SEC", "900"))
+    MONITOR_INTERVAL_MEDIUM_SEC: int = int(os.environ.get("MONITOR_INTERVAL_MEDIUM_SEC", "300"))
+    MONITOR_INTERVAL_HIGH_SEC: int = int(os.environ.get("MONITOR_INTERVAL_HIGH_SEC", "60"))
+    MONITOR_INTERVAL_CRITICAL_SEC: int = int(os.environ.get("MONITOR_INTERVAL_CRITICAL_SEC", "0"))
+    MONITOR_STALE_UPDATE_MAX_AGE_SEC: int = int(
+        os.environ.get("MONITOR_STALE_UPDATE_MAX_AGE_SEC", "3600")
+    )
+
+    # Reliable Connection Risk Assessment & Alert Policy Thresholds (Phase 4)
+    RISK_SAFETY_MARGIN_LOW_MIN: int = int(os.environ.get("RISK_SAFETY_MARGIN_LOW_MIN", "15"))
+    RISK_SAFETY_MARGIN_MEDIUM_MIN: int = int(os.environ.get("RISK_SAFETY_MARGIN_MEDIUM_MIN", "5"))
+    RISK_SAFETY_MARGIN_HIGH_MIN: int = int(os.environ.get("RISK_SAFETY_MARGIN_HIGH_MIN", "0"))
+    RISK_DEFAULT_TRANSFER_MIN: int = int(os.environ.get("RISK_DEFAULT_TRANSFER_MIN", "15"))
+    RISK_DEFAULT_BOARDING_CUTOFF_MIN: int = int(
+        os.environ.get("RISK_DEFAULT_BOARDING_CUTOFF_MIN", "5")
+    )
+    RISK_PLATFORM_CHANGE_EXTRA_MIN: int = int(
+        os.environ.get("RISK_PLATFORM_CHANGE_EXTRA_MIN", "5")
+    )
+    RISK_UNVERIFIED_PLATFORM_EXTRA_MIN: int = int(
+        os.environ.get("RISK_UNVERIFIED_PLATFORM_EXTRA_MIN", "5")
+    )
+    RISK_MIN_CONFIDENCE_THRESHOLD: float = float(
+        os.environ.get("RISK_MIN_CONFIDENCE_THRESHOLD", "0.5")
+    )
+    ALERT_COOLDOWN_SECONDS: int = int(os.environ.get("ALERT_COOLDOWN_SECONDS", "300"))
+
+    @property
+    def dynamodb_tables(self) -> dict[str, str]:
+        return {
+            "journeys": self.DYNAMODB_TABLE_JOURNEYS,
+            "train_updates": self.DYNAMODB_TABLE_TRAIN_UPDATES,
+            "risk_assessments": self.DYNAMODB_TABLE_RISK_ASSESSMENTS,
+            "alert_records": self.DYNAMODB_TABLE_ALERT_RECORDS,
+        }
+
     ALLOWED_ORIGINS: list[str] = [
         origin.strip()
         for origin in os.environ.get(

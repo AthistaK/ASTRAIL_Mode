@@ -244,17 +244,20 @@ def get_notification_preferences(user_id: int) -> Dict[str, Any]:
             row = conn.execute(
                 "SELECT * FROM notification_preferences WHERE user_id = ?", (user_id,)
             ).fetchone()
-        return {k: (bool(row[k]) if k not in ("user_id", "updated_at") else row[k]) for k in row.keys()}
+        non_bool = {"user_id", "updated_at", "email_address", "sns_subscription_status"}
+        return {k: (row[k] if k in non_bool else bool(row[k])) for k in row.keys()}
     finally:
         conn.close()
 
 
 def update_notification_preferences(user_id: int, updates: Dict[str, Any]) -> Dict[str, Any]:
-    allowed = {
+    allowed_bool = {
         "sms_enabled",
         "in_app_enabled",
         "whatsapp_enabled",
         "whatsapp_consent",
+        "email_alerts_enabled",
+        "sns_sms_enabled",
         "delay_updates",
         "risk_alerts",
         "critical_warnings",
@@ -264,10 +267,17 @@ def update_notification_preferences(user_id: int, updates: Dict[str, Any]) -> Di
         "alternative_suggestions",
         "recovery_updates",
     }
-    fields = {k: int(bool(v)) for k, v in updates.items() if k in allowed and v is not None}
+    allowed_str = {"email_address", "sns_subscription_status"}
+    fields: Dict[str, Any] = {k: int(bool(v)) for k, v in updates.items() if k in allowed_bool and v is not None}
+    for k in allowed_str:
+        if k in updates and updates[k] is not None:
+            fields[k] = str(updates[k])
     # Require explicit WhatsApp consent
     if fields.get("whatsapp_enabled") == 1 and updates.get("whatsapp_consent") is False:
         fields["whatsapp_enabled"] = 0
+    # Keep SNS SMS disabled unless explicitly enabled at backend config level
+    if fields.get("sns_sms_enabled") == 1 and not settings.SNS_SMS_ENABLED:
+        fields["sns_sms_enabled"] = 0
 
     if fields:
         get_notification_preferences(user_id)
