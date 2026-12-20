@@ -147,6 +147,9 @@ def init_db() -> None:
                 is_demo INTEGER NOT NULL DEFAULT 0,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 data_source TEXT NOT NULL DEFAULT 'USER_ENTERED',
+                monitoring_status TEXT NOT NULL DEFAULT 'ACTIVE',
+                last_checked_at TEXT,
+                next_check_at TEXT,
                 share_token TEXT UNIQUE,
                 share_enabled INTEGER NOT NULL DEFAULT 0,
                 share_consent_at TEXT,
@@ -156,6 +159,15 @@ def init_db() -> None:
             )
             """
         )
+
+        # Idempotent migration for existing SQLite databases missing monitoring columns
+        j_cols = {r["name"] for r in cur.execute("PRAGMA table_info(journeys)").fetchall()}
+        if "monitoring_status" not in j_cols:
+            cur.execute("ALTER TABLE journeys ADD COLUMN monitoring_status TEXT NOT NULL DEFAULT 'ACTIVE'")
+        if "last_checked_at" not in j_cols:
+            cur.execute("ALTER TABLE journeys ADD COLUMN last_checked_at TEXT")
+        if "next_check_at" not in j_cols:
+            cur.execute("ALTER TABLE journeys ADD COLUMN next_check_at TEXT")
 
         cur.execute(
             """
@@ -216,6 +228,10 @@ def init_db() -> None:
                 in_app_enabled INTEGER NOT NULL DEFAULT 1,
                 whatsapp_enabled INTEGER NOT NULL DEFAULT 0,
                 whatsapp_consent INTEGER NOT NULL DEFAULT 0,
+                email_alerts_enabled INTEGER NOT NULL DEFAULT 0,
+                sns_sms_enabled INTEGER NOT NULL DEFAULT 0,
+                email_address TEXT,
+                sns_subscription_status TEXT DEFAULT 'not_subscribed',
                 delay_updates INTEGER NOT NULL DEFAULT 1,
                 risk_alerts INTEGER NOT NULL DEFAULT 1,
                 critical_warnings INTEGER NOT NULL DEFAULT 1,
@@ -229,6 +245,17 @@ def init_db() -> None:
             )
             """
         )
+
+        # Idempotent migration for existing SQLite databases missing SNS preference columns
+        np_cols = {r["name"] for r in cur.execute("PRAGMA table_info(notification_preferences)").fetchall()}
+        if "email_alerts_enabled" not in np_cols:
+            cur.execute("ALTER TABLE notification_preferences ADD COLUMN email_alerts_enabled INTEGER NOT NULL DEFAULT 0")
+        if "sns_sms_enabled" not in np_cols:
+            cur.execute("ALTER TABLE notification_preferences ADD COLUMN sns_sms_enabled INTEGER NOT NULL DEFAULT 0")
+        if "email_address" not in np_cols:
+            cur.execute("ALTER TABLE notification_preferences ADD COLUMN email_address TEXT")
+        if "sns_subscription_status" not in np_cols:
+            cur.execute("ALTER TABLE notification_preferences ADD COLUMN sns_subscription_status TEXT DEFAULT 'not_subscribed'")
 
         cur.execute(
             """

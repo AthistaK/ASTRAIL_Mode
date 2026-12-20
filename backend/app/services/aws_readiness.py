@@ -1,47 +1,67 @@
-"""Optional AWS integration layer for future cloud deployment.
+"""AWS readiness & status summary (backed by centralized config & boto3 health foundation).
 
-Local DEMO MODE has ZERO dependency on AWS credentials or services.
-Configure environment variables below only when deploying to AWS.
+Local SQLite mode remains the default and has zero dependency on AWS credentials.
 """
 
-import os
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+
+from app.config import Settings, settings as default_settings
+from app.services.aws_client import AWSClientManager, BOTO3_AVAILABLE, aws_clients
 
 
-def get_aws_readiness_status() -> Dict[str, Any]:
-    region = os.environ.get("AWS_REGION", "")
-    has_creds = bool(os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY"))
-    scheduler_arn = os.environ.get("FOG_EVENTBRIDGE_ROLE_ARN", "")
-    dynamodb_table = os.environ.get("FOG_DYNAMODB_TABLE", "")
-    sns_topic = os.environ.get("FOG_SNS_TOPIC_ARN", "")
-    lambda_fn = os.environ.get("FOG_LAMBDA_PROCESSOR_NAME", "")
+def get_aws_readiness_status(
+    cfg: Optional[Settings] = None,
+    manager: Optional[AWSClientManager] = None,
+) -> Dict[str, Any]:
+    """Return non-secret AWS configuration and readiness status for backend/UI diagnostics."""
+    active_cfg = cfg or default_settings
+    active_manager = manager or (AWSClientManager(active_cfg) if cfg is not None else aws_clients)
+
+    aws_enabled = bool(active_cfg.AWS_ENABLED)
+    has_creds = active_manager.has_credentials() if aws_enabled else False
+    aws_active = aws_enabled and BOTO3_AVAILABLE and has_creds
+
+    tables = active_cfg.dynamodb_tables
+    sns_arn_configured = bool(active_cfg.SNS_TOPIC_ARN)
 
     return {
-        "aws_active": False,
-        "local_mode": True,
-        "region_configured": bool(region),
+        "aws_active": aws_active,
+        "aws_enabled": aws_enabled,
+        "local_mode": not aws_active,
+        "sdk_available": BOTO3_AVAILABLE,
+        "region": active_cfg.AWS_REGION,
+        "region_configured": bool(active_cfg.AWS_REGION),
         "credentials_present": has_creds,
         "services": {
-            "eventbridge_scheduler": {
-                "purpose": "Schedule T-60 min and T-5 min journey departure reminders.",
-                "env_var": "FOG_EVENTBRIDGE_ROLE_ARN",
-                "configured": bool(scheduler_arn),
+            "dynamodb_journeys": {
+                "purpose": f"Store passenger journeys ({tables['journeys']}).",
+                "env_var": "DYNAMODB_TABLE_JOURNEYS",
+                "configured": bool(tables["journeys"]),
             },
-            "lambda_processor": {
-                "purpose": "Serverless event processor for incoming delay & platform alerts.",
-                "env_var": "FOG_LAMBDA_PROCESSOR_NAME",
-                "configured": bool(lambda_fn),
+            "dynamodb_train_updates": {
+                "purpose": f"Store train delay & platform updates ({tables['train_updates']}).",
+                "env_var": "DYNAMODB_TABLE_TRAIN_UPDATES",
+                "configured": bool(tables["train_updates"]),
             },
-            "dynamodb_state": {
-                "purpose": "Optional cloud persistence replacing local SQLite for multi-region scale.",
-                "env_var": "FOG_DYNAMODB_TABLE",
-                "configured": bool(dynamodb_table),
+            "dynamodb_risk_assessments": {
+                "purpose": f"Store connection risk assessments ({tables['risk_assessments']}).",
+                "env_var": "DYNAMODB_TABLE_RISK_ASSESSMENTS",
+                "configured": bool(tables["risk_assessments"]),
+            },
+            "dynamodb_alert_records": {
+                "purpose": f"Store alert dispatch records ({tables['alert_records']}).",
+                "env_var": "DYNAMODB_TABLE_ALERT_RECORDS",
+                "configured": bool(tables["alert_records"]),
             },
             "sns_notifications": {
-                "purpose": "Opt-in verified SMS dispatch channel (never active in Demo Mode).",
-                "env_var": "FOG_SNS_TOPIC_ARN",
-                "configured": bool(sns_topic),
+                "purpose": f"Publish alerts to SNS topic '{active_cfg.SNS_TOPIC_NAME}'.",
+                "env_var": "SNS_TOPIC_ARN",
+                "configured": sns_arn_configured,
             },
         },
-        "note": "Running completely locally on SQLite with zero AWS dependencies.",
+        "note": (
+            "AWS SDK configured and credentials resolved."
+            if aws_active
+            else "Running locally on SQLite with safe AWS fallback."
+        ),
     }

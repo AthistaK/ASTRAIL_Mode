@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import init_db
+from app.services.aws_client import check_aws_health
+from app.services.monitoring_worker import monitoring_worker
 from app.routes.ai import router as ai_router
 from app.routes.auth import router as auth_router
 from app.routes.demo import router as demo_router
@@ -24,7 +26,11 @@ logger = logging.getLogger("fog_mode")
 async def lifespan(_app: FastAPI):
     init_db()
     init_demo_tables()
-    yield
+    await monitoring_worker.start()
+    try:
+        yield
+    finally:
+        await monitoring_worker.stop()
 
 
 app = FastAPI(
@@ -73,4 +79,16 @@ def health_check():
         "status": "ok",
         "version": "2.0.0",
         "env": settings.APP_ENV,
+        "aws_enabled": settings.AWS_ENABLED,
+        "monitoring_running": monitoring_worker.is_running,
     }
+
+
+@app.get("/api/aws/health")
+def aws_health_check():
+    return check_aws_health()
+
+
+@app.get("/api/monitoring/status")
+def monitoring_status():
+    return monitoring_worker.get_status()
