@@ -1,41 +1,53 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import type {
-  JourneyResponse,
-  PageId,
-  ToastMessage,
-  UserSettings,
-} from "./types/journey";
-import {
-  DEFAULT_DELAY_MINUTES,
-  buildLocalJourney,
-} from "./services/demoData";
-import {
-  fetchJourney,
-  resetJourneyApi,
-  simulateDelayApi,
-  updateSettingsApi,
-} from "./services/api";
-import { DesktopHeader, MobileBottomNav } from "./components/Navigation";
+import React, { useCallback, useEffect, useState } from "react";
+import { Bot, X } from "lucide-react";
+import type { AuthUser, LanguageCode, ScreenId, TrustedContact } from "./types/v2";
+import type { DemoState } from "./types/demo";
+import type { ToastMessage } from "./types/journey";
+import { apiV2, getStoredToken, setStoredToken } from "./services/apiV2";
+import { demoApi } from "./services/demoApi";
+import { AppShell } from "./components/AppShell";
+import { JourneyUpdatesModal } from "./components/JourneyUpdatesModal";
 import { ToastContainer } from "./components/ToastContainer";
-import { OverviewPage } from "./pages/OverviewPage";
-import { DetailsPage } from "./pages/DetailsPage";
-import { RiskPage } from "./pages/RiskPage";
-import { RecoveryPage } from "./pages/RecoveryPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { LandingScreen } from "./screens/LandingScreen";
+import { AuthScreen } from "./screens/AuthScreen";
+import { DemoOverviewScreen } from "./screens/DemoOverviewScreen";
+import { TwoTicketScreen } from "./screens/TwoTicketScreen";
+import { TrainStatusScreen } from "./screens/TrainStatusScreen";
+import { DemoNotificationsScreen } from "./screens/DemoNotificationsScreen";
+import { ChatScreen } from "./screens/ChatScreen";
+import { LanguageScreen } from "./screens/LanguageScreen";
+import { ProfileScreen } from "./screens/ProfileScreen";
+import { buildFallbackDemoJourney } from "./services/apiV2";
+import { getLocale } from "./i18n/locale";
+
+const LANG_KEY = "fog_mode_v2_lang";
 
 export default function App() {
-  const [activePage, setActivePage] = useState<PageId>("overview");
-  const [journey, setJourney] = useState<JourneyResponse>(() =>
-    buildLocalJourney(DEFAULT_DELAY_MINUTES)
-  );
-  const [dataSource, setDataSource] = useState<"backend" | "local">("local");
+  const [screen, setScreen] = useState<ScreenId>("landing");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [demo, setDemo] = useState<DemoState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+
+  const [language, setLanguage] = useState<LanguageCode>(() => {
+    try {
+      const saved = localStorage.getItem(LANG_KEY) as LanguageCode | null;
+      return saved && ["en", "ta", "hi", "te"].includes(saved) ? saved : "en";
+    } catch {
+      return "en";
+    }
+  });
+
+  const [contacts, setContacts] = useState<TrustedContact[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const debounceRef = useRef<number | null>(null);
+  const [largeText, setLargeText] = useState(false);
+  const [highContrast, setHighContrast] = useState(false);
+  const [voiceAlerts, setVoiceAlerts] = useState(false);
 
   const pushToast = useCallback(
     (title: string, description: string, tone: ToastMessage["tone"] = "info") => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setToasts((prev) => [...prev.slice(-2), { id, title, description, tone }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -44,199 +56,402 @@ export default function App() {
     []
   );
 
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  // Load initial journey from FastAPI backend if running, else local demo service
   useEffect(() => {
-    let cancelled = false;
-    fetchJourney().then(({ journey: loaded, source }) => {
-      if (cancelled) return;
-      setJourney(loaded);
-      setDataSource(source);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    document.documentElement.classList.toggle("a11y-large", largeText);
+    document.documentElement.classList.toggle("a11y-contrast", highContrast);
+  }, [largeText, highContrast]);
 
-  // Smooth slider handler: update UI instantaneously, persist via API debounced
-  const handleDelayChange = useCallback(
-    (delayMinutes: number) => {
-      const clamped = Math.max(0, Math.min(120, Math.round(delayMinutes)));
-      const prevRisk = journey.risk.risk_level;
-      const optimistic = buildLocalJourney(clamped, journey.settings);
-      setJourney(optimistic);
+  // Keep HTML lang attribute & title synced with active language
+  useEffect(() => {
+    document.documentElement.lang = language;
+    const loc = getLocale(language);
+    document.title = `${loc.brand} — ${loc.tagline}`;
+  }, [language]);
 
-      if (
-        journey.settings.notifications_enabled &&
-        journey.settings.risk_alerts &&
-        optimistic.risk.risk_level !== prevRisk
-      ) {
-        pushToast(
-          `Risk updated: ${optimistic.risk.label}`,
-          `Remaining Chennai transfer buffer is now ${optimistic.risk.remaining_buffer_minutes} min.`,
-          optimistic.risk.risk_level === "HIGH"
-            ? "danger"
-            : optimistic.risk.risk_level === "MEDIUM"
-              ? "warning"
-              : "success"
-        );
-      }
-
-      if (debounceRef.current) window.clearTimeout(debounceRef.current);
-      debounceRef.current = window.setTimeout(async () => {
-        const res = await simulateDelayApi({ delay_minutes: clamped });
-        setJourney(res.journey);
-        setDataSource(res.source);
-      }, 180);
-    },
-    [journey.risk.risk_level, journey.settings, pushToast]
-  );
-
-  // Quick "Simulate Delay" button (+15 min)
-  const handleSimulateDelay = useCallback(async () => {
-    const nextDelay =
-      journey.risk.delay_minutes < 120
-        ? Math.min(120, journey.risk.delay_minutes + 15)
-        : DEFAULT_DELAY_MINUTES;
-
-    const optimistic = buildLocalJourney(nextDelay, journey.settings);
-    setJourney(optimistic);
-
-    if (journey.settings.notifications_enabled) {
-      pushToast(
-        nextDelay === DEFAULT_DELAY_MINUTES
-          ? "Simulation looped to +40 min"
-          : `Delay increased to +${nextDelay} min`,
-        `${optimistic.risk.label} — ${optimistic.risk.remaining_buffer_minutes} min buffer at Chennai.`,
-        optimistic.risk.risk_level === "HIGH"
-          ? "danger"
-          : optimistic.risk.risk_level === "MEDIUM"
-            ? "warning"
-            : "success"
-      );
+  const loadDemoState = useCallback(async () => {
+    try {
+      const state = await demoApi.getState();
+      setDemo(state);
+    } catch {
+      // Backend offline
     }
-
-    const res = await simulateDelayApi({ delay_minutes: nextDelay });
-    setJourney(res.journey);
-    setDataSource(res.source);
-  }, [journey.risk.delay_minutes, journey.settings, pushToast]);
-
-  const handleResetJourney = useCallback(async () => {
-    const res = await resetJourneyApi();
-    setJourney(res.journey);
-    setDataSource(res.source);
-    pushToast(
-      "Demo journey reset",
-      "Restored to +40 min delay (ETA 8:40 PM, 10 min buffer).",
-      "info"
-    );
-  }, [pushToast]);
-
-  const handleSaveSettings = useCallback(
-    async (updates: Partial<UserSettings>) => {
-      const merged: UserSettings = { ...journey.settings, ...updates };
-      setJourney((prev) => ({
-        ...prev,
-        passenger_name: merged.passenger_name,
-        settings: merged,
-      }));
-      const res = await updateSettingsApi(updates);
-      setJourney(res.journey);
-      setDataSource(res.source);
-    },
-    [journey.settings]
-  );
-
-  const handleTestNotification = useCallback(() => {
-    pushToast(
-      "Connection Alert Preview",
-      `Train ${journey.first_train.train_number} estimated at Chennai by ${journey.first_train.estimated_arrival}. Remaining buffer: ${journey.risk.remaining_buffer_minutes} min.`,
-      journey.risk.risk_level === "HIGH"
-        ? "danger"
-        : journey.risk.risk_level === "MEDIUM"
-          ? "warning"
-          : "success"
-    );
-  }, [journey, pushToast]);
-
-  const handleNavigate = useCallback((page: PageId) => {
-    setActivePage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
+
+  // Load demo state on mount & restore active session if present
+  useEffect(() => {
+    loadDemoState();
+    const token = getStoredToken();
+    if (!token) return;
+    apiV2
+      .getMe()
+      .then(({ user: loaded }) => {
+        setUser(loaded);
+        setLanguage(loaded.preferred_language);
+        setLargeText(loaded.accessibility_large_text);
+        setHighContrast(loaded.accessibility_high_contrast);
+        setVoiceAlerts(loaded.accessibility_voice_alerts);
+        setScreen("dashboard");
+      })
+      .catch(() => setStoredToken(null));
+  }, [loadDemoState]);
+
+  // Periodically poll backend-driven simulation engine so train position, ETA & notifications stay synced
+  useEffect(() => {
+    if (screen !== "dashboard" && screen !== "timeline" && screen !== "notifications") return;
+    if (demo?.mode === "LIVE") return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadDemoState();
+      }
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [screen, demo?.mode, loadDemoState]);
+
+  const handleLanguageChange = async (next: LanguageCode) => {
+    setLanguage(next);
+    try {
+      localStorage.setItem(LANG_KEY, next);
+    } catch {
+      // ignore
+    }
+    if (user) {
+      try {
+        const { user: updated } = await apiV2.updateProfile({ preferred_language: next });
+        setUser(updated);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleAuthenticated = async (authUser: AuthUser) => {
+    setUser(authUser);
+    setLanguage(authUser.preferred_language);
+    setLargeText(authUser.accessibility_large_text);
+    setHighContrast(authUser.accessibility_high_contrast);
+    setVoiceAlerts(authUser.accessibility_voice_alerts);
+    await loadDemoState();
+    pushToast("Welcome", `Hello, ${authUser.full_name}!`, "success");
+    setScreen("dashboard");
+  };
+
+  const handleLogout = async () => {
+    try {
+      await apiV2.logout();
+    } catch {
+      // ignore
+    }
+    setStoredToken(null);
+    setUser(null);
+    setAiOpen(false);
+    setScreen("landing");
+    pushToast("Signed out", "Your session has ended.", "info");
+  };
+
+  const fireBrowserNotification = (title: string, body: string) => {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try {
+        new Notification(title, { body });
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleProcessSms = async (text: string, channel: "SMS" | "EMAIL" = "SMS") => {
+    setBusy(true);
+    try {
+      const res = await demoApi.processSms(text, channel);
+      setDemo(res.state);
+      const tone = res.state.risk.risk_level === "CRITICAL" ? "danger" : res.state.risk.risk_level === "HIGH" || res.state.risk.risk_level === "MODERATE" ? "warning" : "info";
+      pushToast("Update Processed", res.summary, tone);
+      fireBrowserNotification("ASTRAIL Alert", res.summary);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSimControl = async (
+    action: "start" | "pause" | "resume" | "restart" | "speed",
+    speed?: 1 | 2 | 5
+  ) => {
+    try {
+      let res;
+      if (action === "start") res = await demoApi.startSimulation();
+      else if (action === "pause") res = await demoApi.pauseSimulation();
+      else if (action === "resume") res = await demoApi.resumeSimulation();
+      else if (action === "restart") res = await demoApi.restartSimulation();
+      else res = await demoApi.setSimulationSpeed(speed || 1);
+      setDemo(res.state);
+      pushToast("Journey Simulation", res.summary, "info");
+    } catch (err) {
+      pushToast("Simulation Error", err instanceof Error ? err.message : "Could not update simulation.", "danger");
+    }
+  };
+
+  const handleTriggerEvent = async (
+    action:
+      | "delay_10"
+      | "delay_20"
+      | "delay_30"
+      | "delay_45"
+      | "platform_change"
+      | "approaching_departure"
+      | "cancel_connecting"
+      | "reminder_1h"
+      | "reminder_5m"
+  ) => {
+    setBusy(true);
+    try {
+      const res = await demoApi.triggerEvent(action);
+      setDemo(res.state);
+      const tone = res.state.risk.risk_level === "CRITICAL" ? "danger" : res.state.risk.risk_level === "HIGH" || res.state.risk.risk_level === "MODERATE" ? "warning" : "info";
+      pushToast("Journey Event Applied", res.summary, tone);
+      fireBrowserNotification("ASTRAIL Alert", res.summary);
+    } catch (err) {
+      pushToast("Error", err instanceof Error ? err.message : "Could not trigger event.", "danger");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReset = async () => {
+    setBusy(true);
+    try {
+      const res = await demoApi.reset();
+      setDemo(res.state);
+      pushToast("Journey Reset", res.summary, "info");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleModeChange = async (mode: "DEMO" | "LIVE") => {
+    setBusy(true);
+    try {
+      const res = await demoApi.setMode(mode);
+      setDemo(res.state);
+      if (mode === "LIVE") {
+        pushToast("Live Feed Unavailable", "No authorized railway API provider is configured.", "warning");
+      } else {
+        pushToast("Simulated Feed Active", "Using simulated journey data for tracking and risk checks.", "info");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Bridge object for ASTRAIL AI chatbot context (safe non-PII summary!)
+  const aiJourneyBridge = demo
+    ? (() => {
+        const j = buildFallbackDemoJourney(demo.source_train.delay_minutes ?? 0, 0, Boolean(demo.connecting_train.is_cancelled), demo.platform_transfer.estimated_walking_minutes);
+        j.title = demo.journey_title;
+        j.is_demo = demo.mode === "DEMO";
+        j.data_source = "SIMULATED_DEMO";
+        j.legs[0].train_number = demo.source_train.train_number;
+        j.legs[0].train_name = demo.source_train.train_name;
+        j.legs[0].origin = demo.source_train.origin;
+        j.legs[0].destination = demo.source_train.destination;
+        j.legs[0].estimated_arrival = demo.risk.predicted_source_arrival;
+        j.legs[1].train_number = demo.connecting_train.train_number;
+        j.legs[1].train_name = demo.connecting_train.train_name;
+        j.legs[1].origin = demo.connecting_train.origin;
+        j.legs[1].destination = demo.connecting_train.destination;
+        if (j.primary_connection) {
+          j.primary_connection.station = demo.source_train.destination;
+          j.primary_connection.remaining_buffer_minutes = demo.risk.connection_buffer_minutes;
+          j.primary_connection.status_label = demo.risk.risk_level;
+          j.primary_connection.risk_level = demo.risk.risk_level === "LOW" ? "LOW" : demo.risk.risk_level === "MODERATE" ? "MEDIUM" : "HIGH";
+          j.primary_connection.headline = demo.risk.reason;
+          j.primary_connection.recommendation = demo.risk.recommended_action;
+        }
+        return j;
+      })()
+    : null;
+
+  const activeScreen: ScreenId = !user && screen !== "landing" && screen !== "auth" ? "landing" : screen;
+  const unreadCount = demo ? demo.notifications.filter((n) => !n.is_read).length : 0;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <DesktopHeader
-        activePage={activePage}
-        onNavigate={handleNavigate}
-        passengerName={journey.passenger_name}
-        language={journey.settings.language}
-        dataSource={dataSource}
+    <>
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
 
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      <AppShell
+        activeScreen={activeScreen}
+        onNavigate={setScreen}
+        language={language}
+        onLanguageChange={handleLanguageChange}
+        userName={user?.full_name || "Passenger"}
+        unreadCount={unreadCount}
+        isOffline={false}
+      >
+        {activeScreen === "landing" && (
+          <LandingScreen
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            onStartAuth={() => setScreen("auth")}
+          />
+        )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 sm:px-6 md:pb-12 lg:px-8">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activePage}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2 }}
+        {activeScreen === "auth" && (
+          <AuthScreen
+            language={language}
+            onAuthenticated={handleAuthenticated}
+            onBack={() => setScreen("landing")}
+          />
+        )}
+
+        {activeScreen === "dashboard" && demo && (
+          <DemoOverviewScreen
+            demo={demo}
+            language={language}
+            busy={busy}
+            onModeChange={handleModeChange}
+            onProcessSms={handleProcessSms}
+            onTriggerEvent={handleTriggerEvent}
+            onReset={handleReset}
+            onSimControl={handleSimControl}
+            onGoToTickets={() => setScreen("upload")}
+            onOpenTrainStatus={() => setScreen("timeline")}
+          />
+        )}
+
+        {activeScreen === "dashboard" && !demo && (
+          <div className="soft-card rounded-2xl p-8 text-center text-sm text-[#77758A]">
+            {getLocale(language).dynamic.connectingBackend}
+          </div>
+        )}
+
+        {activeScreen === "upload" && demo && (
+          <TwoTicketScreen
+            demo={demo}
+            language={language}
+            onJourneyUpdated={(nextState, msg) => {
+              setDemo(nextState);
+              pushToast("Journey Updated", msg, "success");
+              setScreen("dashboard");
+            }}
+          />
+        )}
+
+        {activeScreen === "timeline" && demo && (
+          <TrainStatusScreen
+            demo={demo}
+            language={language}
+            onSimControl={handleSimControl}
+            onOpenUpdates={() => setUpdatesOpen(true)}
+          />
+        )}
+
+        {activeScreen === "notifications" && demo && (
+          <DemoNotificationsScreen
+            language={language}
+            notifications={demo.notifications}
+            scheduledReminders={demo.scheduled_notifications}
+            smsProviderStatus={demo.sms_provider_status}
+            onMarkRead={async (id) => {
+              await demoApi.markNotificationRead(id);
+              loadDemoState();
+            }}
+            onMarkAllRead={async () => {
+              await demoApi.markAllRead();
+              loadDemoState();
+            }}
+          />
+        )}
+
+        {activeScreen === "language" && (
+          <LanguageScreen language={language} onSelect={handleLanguageChange} />
+        )}
+
+        {activeScreen === "profile" && (
+          <ProfileScreen
+            user={user}
+            language={language}
+            journey={aiJourneyBridge ?? buildFallbackDemoJourney(0, 0, false, 10)}
+            offlineCachedAt={null}
+            contacts={contacts}
+            largeText={largeText}
+            highContrast={highContrast}
+            voiceAlerts={voiceAlerts}
+            onToggleA11y={async (patch) => {
+              const nextLarge = patch.largeText ?? largeText;
+              const nextContrast = patch.highContrast ?? highContrast;
+              const nextVoice = patch.voiceAlerts ?? voiceAlerts;
+              setLargeText(nextLarge);
+              setHighContrast(nextContrast);
+              setVoiceAlerts(nextVoice);
+              if (user) {
+                await apiV2.updateProfile({
+                  accessibility_large_text: nextLarge,
+                  accessibility_high_contrast: nextContrast,
+                  accessibility_voice_alerts: nextVoice,
+                });
+              }
+            }}
+            onSaveName={async (name) => {
+              if (user) {
+                const { user: updated } = await apiV2.updateProfile({ full_name: name });
+                setUser(updated);
+              }
+            }}
+            onAddContact={async (c) => {
+              const res = await apiV2.addContact({ ...c, consent_given: true });
+              setContacts((prev) => [res.contact, ...prev]);
+            }}
+            onDeleteContact={async (id) => {
+              await apiV2.deleteContact(id);
+              setContacts((prev) => prev.filter((x) => x.id !== id));
+            }}
+            onToggleShare={async () => {}}
+            onNavigate={setScreen}
+            onResetDemo={handleReset}
+            onLogout={handleLogout}
+          />
+        )}
+      </AppShell>
+
+      {demo && (
+        <JourneyUpdatesModal
+          open={updatesOpen}
+          onClose={() => setUpdatesOpen(false)}
+          language={language}
+          demo={demo}
+          busy={busy}
+          onModeChange={handleModeChange}
+          onProcessSms={handleProcessSms}
+          onTriggerEvent={handleTriggerEvent}
+          onSimControl={handleSimControl}
+          onReset={handleReset}
+        />
+      )}
+
+      {/* Small Floating Bottom-Right ASTRAIL AI Symbol Icon */}
+      {user && activeScreen !== "landing" && activeScreen !== "auth" && (
+        <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+          <div className={aiOpen ? "block" : "hidden"}>
+            <ChatScreen
+              journey={aiJourneyBridge}
+              language={language}
+              isAuthenticated={Boolean(user)}
+              compact
+              onClose={() => setAiOpen(false)}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setAiOpen((o) => !o)}
+            aria-label={aiOpen ? getLocale(language).ai.close : getLocale(language).ai.open}
+            title={aiOpen ? getLocale(language).ai.close : getLocale(language).ai.open}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-[#7053D6] text-white shadow-lg ring-1 ring-white/40 transition-transform hover:scale-105 hover:bg-[#5740B5]"
           >
-            {activePage === "overview" && (
-              <OverviewPage
-                journey={journey}
-                onNavigate={handleNavigate}
-                onSimulateDelay={handleSimulateDelay}
-              />
-            )}
-            {activePage === "details" && (
-              <DetailsPage journey={journey} onNavigate={handleNavigate} />
-            )}
-            {activePage === "risk" && (
-              <RiskPage
-                journey={journey}
-                onDelayChange={handleDelayChange}
-                onReset={handleResetJourney}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {activePage === "recovery" && <RecoveryPage journey={journey} />}
-            {activePage === "settings" && (
-              <SettingsPage
-                journey={journey}
-                dataSource={dataSource}
-                onSaveSettings={handleSaveSettings}
-                onResetJourney={handleResetJourney}
-                onTestNotification={handleTestNotification}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-
-      {/* Clean Minimal Footer with Required Demo Label */}
-      <footer className="hidden md:block border-t border-[#DCE8FA]/70 bg-white/40 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-xs text-[#102B50]/55 lg:px-8">
-          <span className="font-semibold tracking-wide text-[#9A5E04]">
-            {journey.data_label}
-          </span>
-          <span>
-            FOG MODE · Single-passenger prototype · Fictional timings & train names
-          </span>
+            {aiOpen ? <X className="h-5 w-5" /> : <Bot className="h-5 w-5" />}
+          </button>
         </div>
-      </footer>
-
-      <MobileBottomNav
-        activePage={activePage}
-        onNavigate={handleNavigate}
-        language={journey.settings.language}
-      />
-    </div>
+      )}
+    </>
   );
 }

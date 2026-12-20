@@ -38,6 +38,9 @@ class TrainStatusProvider(ABC):
 class DemoTrainStatusProvider(TrainStatusProvider):
     """Local fictional simulation provider."""
 
+    is_live: bool = False
+    provider_name: str = "demo_simulation"
+
     def get_stations(self) -> list:
         return STATIONS
 
@@ -49,3 +52,23 @@ class DemoTrainStatusProvider(TrainStatusProvider):
 
     def get_alternatives(self) -> list:
         return [dict(item) for item in ALTERNATIVE_TRAINS_BASE]
+
+
+def get_railway_provider_status() -> Dict[str, Any]:
+    from app.config import settings
+
+    configured = bool(
+        settings.RAILWAY_PROVIDER == "external"
+        and settings.RAILWAY_API_KEY
+        and settings.RAILWAY_API_BASE_URL
+    )
+    return {
+        "provider": "external" if configured else "demo_simulation",
+        "is_live": False,  # External live adapter requires verified authorized credentials
+        "credentials_present": configured,
+        "note": (
+            "Credentials detected; live adapter integration requires verified official endpoint schema."
+            if configured
+            else "No authorized live railway API connected. Running honest simulated/user-entered mode."
+        ),
+    }

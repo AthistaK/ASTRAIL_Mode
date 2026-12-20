@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 RiskLevel = Literal["LOW", "MEDIUM", "HIGH"]
 FeasibilityLevel = Literal["FEASIBLE", "TIGHT", "MISSED"]
-LanguageCode = Literal["en", "ta", "hi"]
+LanguageCode = Literal["en", "ta", "hi", "te"]
 
 
 class StationInfo(BaseModel):

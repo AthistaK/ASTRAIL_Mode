@@ -61,3 +61,13 @@ ALTERNATIVE_TRAINS_BASE = [
         "arrival_min": 25 * 60,         # 1:00 AM next day (1500)
     },
 ]
+
+
+def format_duration_text(minutes: int) -> str:
+    if minutes < 0:
+        return f"{abs(minutes)} min overdue"
+    if minutes < 60:
+        return f"{minutes} min"
+    hrs = minutes // 60
+    rem = minutes % 60
+    return f"{hrs} hr" if rem == 0 else f"{hrs} hr {rem} min"

@@ -1,45 +1,76 @@
-"""FOG MODE – Smart Train Connection Assistant FastAPI application."""
+"""ASTRAIL – Predict. Inform. Protect. Recover. FastAPI application."""
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+import logging
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.config import settings
 from app.database import init_db
-from app.routes.journey import router as journey_router
+from app.routes.ai import router as ai_router
+from app.routes.auth import router as auth_router
+from app.routes.demo import router as demo_router
+from app.routes.journey import router as legacy_journey_router
+from app.routes.journeys_v2 import router as journeys_v2_router
+from app.routes.notifications import router as notifications_router
+from app.routes.user import router as user_router
+from app.services.sms_simulator import init_demo_tables
+
+logger = logging.getLogger("fog_mode")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    init_demo_tables()
     yield
 
 
 app = FastAPI(
-    title="FOG MODE – Smart Train Connection Assistant API",
-    version="1.0.0",
+    title="ASTRAIL – Smart Train Connection Protection API",
+    version="2.0.0",
     description=(
-        "Demo simulation backend for single-passenger connecting train risk "
-        "calculation and recovery suggestions. Not connected to live railway APIs."
+        "Intelligent railway connection monitoring platform with +91 OTP auth, "
+        "in-memory OCR ticket extraction, multi-stop risk scoring, multilingual alerts, "
+        "ASTRAIL AI assistant, and recovery planning."
     ),
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(Exception)
+async def global_exception_handler(_request: Request, _exc: Exception):
+    logger.exception("Unhandled server exception")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong. Please try again."},
+    )
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
+    allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(journey_router)
+# Preserved v1 endpoints
+app.include_router(legacy_journey_router)
+
+# ASTRAIL endpoints
+app.include_router(auth_router)
+app.include_router(user_router)
+app.include_router(journeys_v2_router)
+app.include_router(notifications_router)
+app.include_router(ai_router)
+app.include_router(demo_router)
 
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "mode": "demo-simulation"}
+    return {
+        "status": "ok",
+        "version": "2.0.0",
+        "env": settings.APP_ENV,
+    }

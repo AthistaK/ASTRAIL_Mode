@@ -1,6 +1,6 @@
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
 export type FeasibilityLevel = "FEASIBLE" | "TIGHT" | "MISSED";
-export type LanguageCode = "en" | "ta" | "hi";
+export type LanguageCode = "en" | "ta" | "hi" | "te";
 export type PageId = "overview" | "details" | "risk" | "recovery" | "settings";
 
 export interface StationInfo {

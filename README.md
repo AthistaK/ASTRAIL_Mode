@@ -1,111 +1,44 @@
-# FOG MODE — Smart Train Connection Assistant
+# FOG MODE 2.0 — Predict. Inform. Protect. Recover.
 
-> **DEMO SIMULATION – NOT LIVE RAILWAY DATA**  
-> All train names, numbers, running statuses, and timings in this prototype are fictional simulation data. No official live railway API is connected.
+Repository: https://github.com/AthistaK/FOG_MODE
 
-FOG MODE is a minimal, interactive web application prototype helping an individual passenger monitor a single connecting-train journey (**MADURAI → CHENNAI → BENGALURU**), calculate connection risk dynamically, and explore simulated recovery options.
-
-Core flow: **PREDICT → INFORM → PROTECT → RECOVER**
+FOG MODE 2.0 upgrades the single-passenger train connection prototype into a complete, light, multilingual, privacy-first railway connection protection platform.
 
 ---
 
-## Project Structure
+## Key Capabilities
 
-```text
-fog-mode/
-├── backend/                  # FastAPI + SQLite (structured for PostgreSQL migration)
-│   ├── requirements.txt
-│   └── app/
-│       ├── main.py
-│       ├── database.py
-│       ├── models.py
-│       ├── routes/
-│       │   └── journey.py
-│       └── services/
-│           ├── demo_data.py
-│           ├── journey_service.py
-│           └── provider_base.py
-└── frontend/                 # React + TypeScript + Vite + Tailwind + R3F + Drei
-    ├── index.html
-    ├── package.json
-    ├── vite.config.ts
-    └── src/
-        ├── App.tsx
-        ├── components/
-        │   ├── Navigation.tsx
-        │   ├── RailwayScene.tsx
-        │   └── ToastContainer.tsx
-        ├── i18n/
-        │   └── translations.ts
-        ├── pages/
-        │   ├── OverviewPage.tsx
-        │   ├── DetailsPage.tsx
-        │   ├── RiskPage.tsx
-        │   ├── RecoveryPage.tsx
-        │   └── SettingsPage.tsx
-        ├── services/
-        │   ├── api.ts
-        │   └── demoData.ts
-        ├── types/
-        │   └── journey.ts
-        └── utils/
-            └── riskStyles.ts
-```
+- **Mobile Number (+91) OTP Authentication**: Salted HMAC-SHA256 OTP hashing, 5-minute expiration, resend cooldown, request rate limiting, attempt lockout, opaque bearer sessions. Honest `dev_mode` when SMS credentials are absent.
+- **Ticket Capture, In-Memory OCR & Confirmation**: Mobile camera capture + image upload (JPG/PNG/WebP/BMP, max 8 MB) processed **purely in memory** (never saved to disk), deterministic SMS/text ticket parser, multi-ticket queue, missing-field highlighting, editable confirmation screen.
+- **Intelligent Multi-Stop Monitoring**: Evaluates every consecutive pair of legs independently considering incoming delays, connecting train delays, minimum transfer time, boarding cutoff, verified platform changes, and cancellations. Includes an **Explainable Connection Safety Score (0–100)**.
+- **Regional Language Support + Voice Alerts**: Full UI, alert templates, FOG AI replies, and browser Text-to-Speech in **English, Tamil (தமிழ்), Hindi (हिन्दी), and Telugu (తెలుగు)**.
+- **FOG AI Chatbot**: Context-aware assistant grounded in the selected journey with zero PII/PNR exposure.
+- **Smart Notifications**: SMS-first, In-App, and consent-gated WhatsApp notification centre with deduplication, category toggles, history, and honest delivery status tracking.
+- **Smart Recovery Planner**: Alternative comparison table and cards (clearly marked simulated/non-bookable).
+- **Additional Features**: What-If Simulator, Offline Journey Card (`localStorage` cached with last-updated timestamp), Consent-Based Family Journey Sharing (privacy-safe read-only link + trusted contacts), Accessibility Mode (large text, high contrast, voice alerts), and optional collapsible 3D route preview.
 
 ---
 
-## Exact Demo Scenario Arithmetic
+## Local Setup
 
-- **First Train:** `12636` Demo Pandian Express (`Madurai → Chennai`)
-  - Scheduled departure: `5:00 PM`
-  - Scheduled arrival: `8:00 PM`
-  - Default demo delay: `+40 minutes`
-  - Estimated arrival: `8:40 PM`
-- **Connecting Train:** `12608` Demo Lalbagh Express (`Chennai → Bengaluru`)
-  - Scheduled departure: `8:50 PM`
-  - Scheduled arrival: `10:30 PM`
-- **Original Transfer Buffer:** `50 minutes` (`8:50 PM − 8:00 PM`)
-- **Formula:** `Remaining Buffer = 50 − Train Delay`
-- **Default Scenario (`+40 min`):** `10 minutes` remaining → **MEDIUM RISK**
-- **Prototype Risk Thresholds:**
-  - `LOW`: `30 minutes` or more
-  - `MEDIUM`: `10` to `29 minutes`
-  - `HIGH`: Below `10 minutes` (marked *Likely Missed* below `0 minutes`)
-
----
-
-## API Endpoints
-
-- `GET /api/journey` — Full journey, risk calculation, alternatives, and settings
-- `GET /api/journey/status` — Compact live simulation status
-- `GET /api/journey/risk` — Current connection risk breakdown
-- `GET /api/journey/alternatives` — Alternative demo trains with live waiting times
-- `POST /api/journey/simulate` — Update delay (`{ "delay_minutes": 45 }` or `{ "increment": 15 }`)
-- `POST /api/journey/reset` — Reset demo delay to `40 minutes`
-- `GET /api/settings` & `PATCH /api/settings` — Read/update passenger preferences
-
-*(If the backend isn't running, the frontend seamlessly falls back to its built-in local demo-data service.)*
-
----
-
-## Running Locally
-
-### 1. Start the Backend (Terminal 1)
-
-```bash
+### Backend (FastAPI + SQLite)
+```powershell
 cd backend
 python -m pip install -r requirements.txt
+copy .env.example .env   # optional; defaults cleanly to dev/demo mode
 uvicorn app.main:app --reload --port 8000
 ```
 
-Backend API will run at `http://127.0.0.1:8000` (interactive docs at `/docs`).
+Run backend test suite:
+```powershell
+python test_v2.py
+```
 
-### 2. Start the Frontend (Terminal 2)
-
-```bash
+### Frontend (React + TypeScript + Vite + Tailwind)
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. Vite proxies `/api` requests automatically to `http://127.0.0.1:8000`.
+Open `http://localhost:5173`. Production build: `npm run build`.

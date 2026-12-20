@@ -2,37 +2,113 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --fog-white: #ffffff;
+  --fog-lavender: #f4f1fc;
+  --fog-light-indigo: #eae8fa;
+  --fog-violet: #7053d6;
+  --fog-deep-violet: #5740b5;
+  --fog-midnight: #25234a;
+  --fog-text: #29283a;
+  --fog-muted: #77758a;
+  --fog-border: #e8e4f3;
+}
+
 @layer base {
   html {
-    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+    font-family:
+      "Noto Sans",
+      "Plus Jakarta Sans",
+      "Noto Sans Tamil",
+      "Noto Sans Devanagari",
+      "Noto Sans Telugu",
+      system-ui,
+      sans-serif;
     scroll-behavior: smooth;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  html.a11y-large {
+    font-size: 18px;
   }
 
   body {
-    background: linear-gradient(180deg, #e7f0ff 0%, #f5f9ff 38%, #fdfaf7 100%);
+    background:
+      radial-gradient(circle at 12% 0%, rgba(234, 232, 250, 0.55) 0%, transparent 40%),
+      radial-gradient(circle at 92% 4%, rgba(244, 241, 252, 0.72) 0%, transparent 38%),
+      #ffffff;
+    background-attachment: fixed;
     min-height: 100vh;
-    color: #102b50;
+    color: var(--fog-text);
+  }
+
+  html.a11y-contrast body {
+    background: #ffffff;
+    color: #161529;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #7053d6;
+    outline-offset: 2px;
   }
 }
 
-.glass-card {
-  background: rgba(255, 255, 255, 0.78);
+/* Modern Glass UI System — White Base + Indigo & Royal Violet */
+.glass-nav {
+  background: rgba(255, 255, 255, 0.84);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow:
-    0 12px 36px -14px rgba(16, 43, 80, 0.12),
-    0 2px 8px -2px rgba(16, 43, 80, 0.04);
+  border-bottom: 1px solid #e8e4f3;
+  box-shadow: 0 2px 16px -8px rgba(37, 35, 74, 0.1);
 }
 
-.glass-card-subtle {
-  background: rgba(255, 255, 255, 0.62);
+.soft-card,
+.glass-card {
+  background: rgba(255, 255, 255, 0.86);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  border: 1px solid #e8e4f3;
+  box-shadow:
+    0 8px 26px -14px rgba(37, 35, 74, 0.12),
+    0 1px 3px rgba(37, 35, 74, 0.04);
 }
 
-/* Custom sleek slider for delay simulator */
+.glass-card-subtle,
+.glass-lavender {
+  background: rgba(244, 241, 252, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #e8e4f3;
+}
+
+.soft-card-hover {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.soft-card-hover:hover {
+  border-color: #d3cbef;
+  box-shadow: 0 14px 34px -14px rgba(87, 64, 181, 0.16);
+}
+
+html.a11y-contrast .soft-card,
+html.a11y-contrast .glass-card {
+  background: #ffffff;
+  border: 2px solid #25234a;
+  box-shadow: none;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Accessible slider */
 input[type="range"].fog-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -45,32 +121,26 @@ input[type="range"].fog-slider {
 input[type="range"].fog-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #ffffff;
-  border: 3px solid var(--slider-accent, #3478f6);
-  box-shadow: 0 4px 12px rgba(16, 43, 80, 0.22);
+  border: 3px solid var(--slider-accent, #7053d6);
+  box-shadow: 0 3px 10px rgba(37, 35, 74, 0.22);
   cursor: grab;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease;
 }
 
 input[type="range"].fog-slider::-webkit-slider-thumb:hover {
   transform: scale(1.08);
-  box-shadow: 0 6px 16px rgba(16, 43, 80, 0.28);
-}
-
-input[type="range"].fog-slider::-webkit-slider-thumb:active {
-  cursor: grabbing;
-  transform: scale(1.04);
 }
 
 input[type="range"].fog-slider::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #ffffff;
-  border: 3px solid var(--slider-accent, #3478f6);
-  box-shadow: 0 4px 12px rgba(16, 43, 80, 0.22);
+  border: 3px solid var(--slider-accent, #7053d6);
+  box-shadow: 0 3px 10px rgba(37, 35, 74, 0.22);
   cursor: grab;
 }

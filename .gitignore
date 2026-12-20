@@ -1,0 +1,6 @@
+
+# Local dev secrets & env files
+backend/.env
+backend/.dev_otp_secret
+backend/*.db-wal
+backend/*.db-shm
